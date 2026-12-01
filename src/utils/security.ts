@@ -152,46 +152,40 @@ export function speakText(text: string, lang: 'id-ID' | 'en-US' = 'id-ID'): void
 
   const synth = window.speechSynthesis;
   const token = ++currentSpeechToken;
-  const wasActive = synth.speaking || synth.pending;
 
-  if (wasActive) {
+  if (synth.speaking || synth.pending) {
     synth.cancel();
   }
+  if (synth.paused) {
+    synth.resume();
+  }
 
-  const speakChunk = (index: number) => {
-    if (token !== currentSpeechToken || index >= chunks.length) {
-      activeUtterance = null;
-      return;
-    }
+  const voice = pickBestVoice(lang);
+  const utterances: SpeechSynthesisUtterance[] = [];
 
-    const utterance = new SpeechSynthesisUtterance(chunks[index]);
-    activeUtterance = utterance;
+  for (const chunk of chunks) {
+    const utterance = new SpeechSynthesisUtterance(chunk);
     utterance.lang = lang;
     utterance.rate = 0.95;
-
-    const voice = pickBestVoice(lang);
     if (voice) {
       utterance.voice = voice;
     }
-
     utterance.onend = () => {
-      if (activeUtterance === utterance) activeUtterance = null;
-      speakChunk(index + 1);
+      if (token === currentSpeechToken && activeUtterance === utterance) {
+        activeUtterance = null;
+      }
     };
     utterance.onerror = () => {
-      if (activeUtterance === utterance) activeUtterance = null;
+      if (token === currentSpeechToken && activeUtterance === utterance) {
+        activeUtterance = null;
+      }
     };
+    utterances.push(utterance);
+  }
 
-    if (synth.paused) {
-      synth.resume();
-    }
+  activeUtterance = utterances[utterances.length - 1] ?? null;
+  for (const utterance of utterances) {
     synth.speak(utterance);
-  };
-
-  if (wasActive) {
-    window.setTimeout(() => speakChunk(0), 60);
-  } else {
-    speakChunk(0);
   }
 }
 
