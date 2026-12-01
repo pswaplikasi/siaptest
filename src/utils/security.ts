@@ -87,6 +87,16 @@ export function validateKisiKisiFiles(files: File[]): { valid: File[]; errors: s
 
 let currentSpeechToken = 0;
 let activeUtterance: SpeechSynthesisUtterance | null = null;
+let sharedAudio: HTMLAudioElement | null = null;
+
+function getSharedAudio(): HTMLAudioElement | null {
+  if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+  if (!sharedAudio) {
+    sharedAudio = new Audio();
+    sharedAudio.preload = 'auto';
+  }
+  return sharedAudio;
+}
 
 function pickBestVoice(lang: 'id-ID' | 'en-US'): SpeechSynthesisVoice | null {
   const voices = window.speechSynthesis.getVoices();
@@ -141,18 +151,15 @@ function splitSpeechChunks(text: string, maxLen = 180): string[] {
   return chunks;
 }
 
-/**
- * Speak Indonesian or English text cleanly using Web Speech API (FR accessibility).
- */
-export function speakText(text: string, lang: 'id-ID' | 'en-US' = 'id-ID'): void {
+function speakWithWebSpeech(
+  chunks: string[],
+  lang: 'id-ID' | 'en-US',
+  token: number
+): void {
+  if (token !== currentSpeechToken) return;
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
 
-  const chunks = splitSpeechChunks(text);
-  if (chunks.length === 0) return;
-
   const synth = window.speechSynthesis;
-  const token = ++currentSpeechToken;
-
   if (synth.speaking || synth.pending) {
     synth.cancel();
   }
@@ -189,9 +196,70 @@ export function speakText(text: string, lang: 'id-ID' | 'en-US' = 'id-ID'): void
   }
 }
 
+/**
+ * Speak Indonesian or English text cleanly across all PCs, tablets, and phones.
+ * Uses /api/tts MP3 audio first (works on devices without local TTS voices) and
+ * falls back to Web Speech API if offline.
+ */
+export function speakText(text: string, lang: 'id-ID' | 'en-US' = 'id-ID'): void {
+  if (typeof window === 'undefined') return;
+
+  const chunks = splitSpeechChunks(text, 180);
+  if (chunks.length === 0) return;
+
+  const token = ++currentSpeechToken;
+
+  if ('speechSynthesis' in window) {
+    const synth = window.speechSynthesis;
+    if (synth.speaking || synth.pending) {
+      synth.cancel();
+    }
+  }
+
+  const audio = getSharedAudio();
+  if (!audio) {
+    speakWithWebSpeech(chunks, lang, token);
+    return;
+  }
+
+  audio.pause();
+  audio.currentTime = 0;
+
+  const tl = lang.startsWith('en') ? 'en' : 'id';
+
+  const playChunk = (index: number) => {
+    if (token !== currentSpeechToken || index >= chunks.length) {
+      return;
+    }
+
+    audio.src = `/api/tts?lang=${tl}&text=${encodeURIComponent(chunks[index])}`;
+    audio.onended = () => playChunk(index + 1);
+    audio.onerror = () => {
+      if (token === currentSpeechToken && index === 0) {
+        speakWithWebSpeech(chunks, lang, token);
+      }
+    };
+
+    const playPromise = audio.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        if (token === currentSpeechToken && index === 0) {
+          speakWithWebSpeech(chunks, lang, token);
+        }
+      });
+    }
+  };
+
+  playChunk(0);
+}
+
 export function stopSpeaking(): void {
   currentSpeechToken++;
   activeUtterance = null;
+  if (sharedAudio) {
+    sharedAudio.pause();
+    sharedAudio.currentTime = 0;
+  }
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   window.speechSynthesis.cancel();
 }

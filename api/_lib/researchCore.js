@@ -318,3 +318,35 @@ export async function handleResearchKisi(body) {
     aiError,
   };
 }
+
+export async function fetchTtsAudio({ text = '', lang = 'id' }) {
+  const cleanText = String(text).replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (!cleanText) {
+    throw new Error('Text is required');
+  }
+  const tl = String(lang).toLowerCase().startsWith('en') ? 'en' : 'id';
+  const ttsUrl = `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${tl}&q=${encodeURIComponent(
+    cleanText
+  )}`;
+
+  const resp = await fetchWithTimeout(
+    ttsUrl,
+    {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        Referer: 'https://translate.google.com/',
+      },
+    },
+    8000
+  );
+
+  if (!resp.ok) {
+    throw new Error(`TTS upstream error (${resp.status})`);
+  }
+
+  const arrayBuffer = await resp.arrayBuffer();
+  return {
+    buffer: Buffer.from(arrayBuffer),
+    contentType: resp.headers.get('content-type') || 'audio/mpeg',
+  };
+}
