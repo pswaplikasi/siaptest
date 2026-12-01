@@ -85,19 +85,119 @@ export function validateKisiKisiFiles(files: File[]): { valid: File[]; errors: s
   return { valid, errors };
 }
 
+let currentSpeechToken = 0;
+let activeUtterance: SpeechSynthesisUtterance | null = null;
+
+function pickBestVoice(lang: 'id-ID' | 'en-US'): SpeechSynthesisVoice | null {
+  const voices = window.speechSynthesis.getVoices();
+  if (!voices || voices.length === 0) return null;
+
+  const target = lang.toLowerCase();
+  const prefix = target.split('-')[0];
+
+  return (
+    voices.find((v) => v.lang.toLowerCase() === target) ||
+    voices.find((v) => v.lang.toLowerCase().startsWith(prefix)) ||
+    (prefix === 'id' ? voices.find((v) => v.lang.toLowerCase().startsWith('ms')) : undefined) ||
+    voices.find((v) => v.default) ||
+    voices[0] ||
+    null
+  );
+}
+
+function splitSpeechChunks(text: string, maxLen = 180): string[] {
+  const cleaned = text.replace(/\s+/g, ' ').trim();
+  if (!cleaned) return [];
+
+  const sentences = cleaned.split(/(?<=[.!?])\s+/);
+  const chunks: string[] = [];
+  let current = '';
+
+  for (const sentence of sentences) {
+    if (sentence.length > maxLen) {
+      if (current) {
+        chunks.push(current);
+        current = '';
+      }
+      const words = sentence.split(' ');
+      let part = '';
+      for (const word of words) {
+        if ((part + ' ' + word).trim().length > maxLen) {
+          if (part) chunks.push(part);
+          part = word;
+        } else {
+          part = (part + ' ' + word).trim();
+        }
+      }
+      if (part) chunks.push(part);
+    } else if ((current + ' ' + sentence).trim().length > maxLen) {
+      if (current) chunks.push(current);
+      current = sentence;
+    } else {
+      current = (current + ' ' + sentence).trim();
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
+
 /**
  * Speak Indonesian or English text cleanly using Web Speech API (FR accessibility).
  */
 export function speakText(text: string, lang: 'id-ID' | 'en-US' = 'id-ID'): void {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  utterance.lang = lang;
-  utterance.rate = 0.95;
-  window.speechSynthesis.speak(utterance);
+
+  const chunks = splitSpeechChunks(text);
+  if (chunks.length === 0) return;
+
+  const synth = window.speechSynthesis;
+  const token = ++currentSpeechToken;
+  const wasActive = synth.speaking || synth.pending;
+
+  if (wasActive) {
+    synth.cancel();
+  }
+
+  const speakChunk = (index: number) => {
+    if (token !== currentSpeechToken || index >= chunks.length) {
+      activeUtterance = null;
+      return;
+    }
+
+    const utterance = new SpeechSynthesisUtterance(chunks[index]);
+    activeUtterance = utterance;
+    utterance.lang = lang;
+    utterance.rate = 0.95;
+
+    const voice = pickBestVoice(lang);
+    if (voice) {
+      utterance.voice = voice;
+    }
+
+    utterance.onend = () => {
+      if (activeUtterance === utterance) activeUtterance = null;
+      speakChunk(index + 1);
+    };
+    utterance.onerror = () => {
+      if (activeUtterance === utterance) activeUtterance = null;
+    };
+
+    if (synth.paused) {
+      synth.resume();
+    }
+    synth.speak(utterance);
+  };
+
+  if (wasActive) {
+    window.setTimeout(() => speakChunk(0), 60);
+  } else {
+    speakChunk(0);
+  }
 }
 
 export function stopSpeaking(): void {
+  currentSpeechToken++;
+  activeUtterance = null;
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   window.speechSynthesis.cancel();
 }
