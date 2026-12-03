@@ -134,7 +134,7 @@ function adaptToQuestionType(
 const BLUEPRINTS: RuleBlueprint[] = [
   // -------------------- BAHASA JAWA: TEKS PRASTAWA --------------------
   {
-    match: (t) => t.includes('prastawa') && (t.includes('informasi utama') || t.includes('memahami informasi')),
+    match: (t, s) => s === 'bjawa' && t.includes('prastawa') && (t.includes('informasi utama') || t.includes('memahami informasi')),
     material: {
       bahasaAnak:
         'Teks Prastawa itu seperti berita di TV tentang kejadian nyata (misalnya kerja bakti atau banjir). Cara cari informasi utamanya: lihat kalimat paling awal dan jawab "Sedang ada kejadian apa, di mana, dan siapa yang terlibat?"',
@@ -164,7 +164,7 @@ const BLUEPRINTS: RuleBlueprint[] = [
     }),
   },
   {
-    match: (t) => t.includes('prastawa') && (t.includes('kesimpulan') || t.includes('menganalisis informasi')),
+    match: (t, s) => s === 'bjawa' && t.includes('prastawa') && (t.includes('kesimpulan') || t.includes('menganalisis informasi')),
     material: {
       ringkasan:
         'Kesimpulan saka teks prastawa yaiku dudutan (ringkesan akhir) kang nggabungake sebab lan akibat saka kedadeyan ing jero wacan.',
@@ -190,7 +190,7 @@ const BLUEPRINTS: RuleBlueprint[] = [
     }),
   },
   {
-    match: (t) => t.includes('prastawa') && t.includes('lingkungan'),
+    match: (t, s) => s === 'bjawa' && t.includes('prastawa') && t.includes('lingkungan'),
     material: {
       ringkasan:
         'Njaga kelestarian lingkungan ing teks prastawa bisa ditindakake kanthi cara: mbuwang sampah ing panggonane, ngresiki selokan/kalen, reboisasi (nandur wit-witan), lan ngurangi sampah plastik.',
@@ -220,7 +220,7 @@ const BLUEPRINTS: RuleBlueprint[] = [
     }),
   },
   {
-    match: (t) => t.includes('dampak') || (t.includes('akibat') && t.includes('tindakan')),
+    match: (t, s) => s === 'bjawa' && (t.includes('dampak') || (t.includes('akibat') && t.includes('tindakan'))),
     material: {
       ringkasan:
         'Saben tumindak marang alam mesthi ana akibate (dampak). Tumindak becik ndadekake lingkungan sehat lan aman, dene tumindak ala (nebang wit liar, mbuwang sampah ing kali) nyebabake bencana banjir lan tanah longsor.',
@@ -241,7 +241,7 @@ const BLUEPRINTS: RuleBlueprint[] = [
 
   // -------------------- BAHASA JAWA: GEGURITAN --------------------
   {
-    match: (t) => t.includes('geguritan') && (t.includes('isi') || t.includes('pesan') || t.includes('oesan')),
+    match: (t, s) => s === 'bjawa' && t.includes('geguritan') && (t.includes('isi') || t.includes('pesan') || t.includes('oesan')),
     material: {
       ringkasan:
         'Geguritan yaiku puisi Jawa. Isi lan pesen (amanat) ing geguritan yaiku piwulang becik sing pengin diaturake pangripta (penulis) marang sing maca, kayata bekti marang wong tuwa lan guru, sregep sinau, utawa tresna lingkungan.',
@@ -267,7 +267,7 @@ const BLUEPRINTS: RuleBlueprint[] = [
     }),
   },
   {
-    match: (t) => t.includes('geguritan') && t.includes('perasaan'),
+    match: (t, s) => s === 'bjawa' && t.includes('geguritan') && t.includes('perasaan'),
     material: {
       ringkasan:
         'Perasaan tokoh ing geguritan bisa awujud: bungah (seneng), sedhih/nelangsa (susah), mongkog (bangga), utawa trenyuh (terharu), gumantung saka tetembungan sing dipilih ing geguritan.',
@@ -288,7 +288,7 @@ const BLUEPRINTS: RuleBlueprint[] = [
     }),
   },
   {
-    match: (t) => t.includes('teknik') && t.includes('geguritan'),
+    match: (t, s) => s === 'bjawa' && t.includes('teknik') && t.includes('geguritan'),
     material: {
       bahasaAnak:
         'Saat membaca puisi Jawa (geguritan), ada 4 hal yang dinilai: suara jelas (Wicara), nada naik-turun (Wirama), penghayatan perasaan hati (Wirasa), dan gerak tangan/ekspresi wajah (Wiraga).',
@@ -311,7 +311,7 @@ const BLUEPRINTS: RuleBlueprint[] = [
     }),
   },
   {
-    match: (t) => t.includes('gagrag lawas') || t.includes('gagrag anyar'),
+    match: (t, s) => s === 'bjawa' && (t.includes('gagrag lawas') || t.includes('gagrag anyar')),
     material: {
       ringkasan:
         'Geguritan dibagi dadi 2: (1) Gagrag Lawas (kuno): diwiwiti tembung "Sun gegurit", kaiket guru gatra, guru wilangan, lan guru lagu. (2) Gagrag Anyar (modern): wujude bebas, ora kaiket aturan guru gatra/wilangan/lagu, lan ora diwiwiti "Sun gegurit".',
@@ -340,7 +340,7 @@ const BLUEPRINTS: RuleBlueprint[] = [
 
   // -------------------- BAHASA JAWA: CERITA RAKYAT --------------------
   {
-    match: (t) => t.includes('cerita rakyat') && (t.includes('jenis') || t.includes('karakteristik')),
+    match: (t, s) => s === 'bjawa' && t.includes('cerita rakyat') && (t.includes('jenis') || t.includes('karakteristik')),
     material: {
       ringkasan:
         'Jenis-jenis cerita rakyat Jawa: (1) Fabel: paragane kewan sing bisa ngomong kaya manungsa (Kancil lan Baya). (2) Legenda: asal-usul panggonan (Asal-usul Rawa Pening, Tangkuban Perahu). (3) Mite: magepokan karo makhluk halus/dewa (Nyi Roro Kidul). (4) Sage: cerita kepahlawanan/sejarah.',
@@ -361,7 +361,7 @@ const BLUEPRINTS: RuleBlueprint[] = [
     }),
   },
   {
-    match: (t) => t.includes('cerita rakyat') && t.includes('tokoh utama'),
+    match: (t, s) => s === 'bjawa' && t.includes('cerita rakyat') && t.includes('tokoh utama'),
     material: {
       ringkasan:
         'Tokoh utama (paraga utama) yaiku tokoh sing paling kerep dicritakake wiwit wiwitan nganti pungkasan cerita lan dadi pusat kedadeyan.',
@@ -381,7 +381,7 @@ const BLUEPRINTS: RuleBlueprint[] = [
     }),
   },
   {
-    match: (t) => t.includes('cerita rakyat') && (t.includes('amanat') || t.includes('isi cerita') || t.includes('unsur')),
+    match: (t, s) => s === 'bjawa' && t.includes('cerita rakyat') && (t.includes('amanat') || t.includes('isi cerita') || t.includes('unsur')),
     material: {
       ringkasan:
         'Unsur intrinsik cerita rakyat meliputi: Tema, Paraga (tokoh), Watak (penokohan), Latar (panggonan, wektu, swasana), Alur, lan Amanat (piwulang luhur/pesan moral supaya tumindak jujur, sabar, tetulung, lan ora sombong).',
@@ -449,7 +449,7 @@ const BLUEPRINTS: RuleBlueprint[] = [
     },
   },
   {
-    match: (t) => t.includes('peran dalam cerita') || t.includes('jenis peran'),
+    match: (t, s) => s === 'bjawa' && (t.includes('peran dalam cerita') || t.includes('jenis peran')),
     material: {
       ringkasan:
         'Miturut perane lan watake, paraga ing cerita dibagi dadi 3: (1) Protagonis: paraga sing watake becik (baik). (2) Antagonis: paraga sing watake ala (jahat/penentang). (3) Tritagonis: paraga penengah utawa pambiyantu.',
@@ -474,7 +474,7 @@ const BLUEPRINTS: RuleBlueprint[] = [
 
   // -------------------- BAHASA JAWA: AKSARA JAWA --------------------
   {
-    match: (t) => t.includes('sandhangan') || t.includes('aksara jawa') || t.includes('mengalihaksarakan'),
+    match: (t, s) => s === 'bjawa' && (t.includes('sandhangan') || t.includes('aksara jawa') || t.includes('mengalihaksarakan')),
     material: {
       bahasaAnak:
         'Huruf dasar Aksara Jawa (Legena) semuanya berbunyi "a" (Ha Na Ca Ra Ka...). Supaya bisa berbunyi i, u, é, ê, o atau mati -r, -ng, -h, kita beri "topi/sepatu" yang disebut Sandhangan!',

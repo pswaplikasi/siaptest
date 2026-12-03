@@ -12,70 +12,146 @@ export interface ParsedKisiKisiResult {
   items: KisiKisiItem[];
 }
 
-export function detectSubject(text: string): SubjectId {
+const SUBJECT_RULES: { id: SubjectId; exactPhrases: string[]; words: string[] }[] = [
+  {
+    id: 'bing',
+    exactPhrases: [
+      'bahasa inggris', 'b. inggris', 'b inggris', 'bhs inggris', 'bhs. inggris',
+      'simple present', 'simple past', 'present continuous', 'passive voice',
+      'narrative text', 'recount text', 'descriptive text', 'procedure text',
+      'reading comprehension',
+    ],
+    words: ['inggris', 'english', 'bing', 'tense', 'tenses', 'vocabulary', 'grammar', 'pronoun', 'greeting'],
+  },
+  {
+    id: 'bjawa',
+    exactPhrases: ['bahasa jawa', 'basa jawa', 'b. jawa', 'bhs jawa', 'aksara jawa', 'gagrag lawas', 'gagrag anyar'],
+    words: ['geguritan', 'prastawa', 'sandhangan', 'tembang', 'pacelathon', 'paribasan'],
+  },
+  {
+    id: 'ppkn',
+    exactPhrases: ['pendidikan pancasila', 'pancasila dan kewarganegaraan', 'bhinneka tunggal ika', 'uud 1945'],
+    words: ['pancasila', 'ppkn', 'pkn', 'bpupki', 'kewarganegaraan', 'norma'],
+  },
+  {
+    id: 'bindo',
+    exactPhrases: [
+      'bahasa indonesia', 'b. indonesia', 'bhs indonesia', 'bhs. indonesia',
+      'ide pokok', 'kalimat efektif', 'teks eksplanasi', 'teks persuasi', 'teks deskripsi',
+    ],
+    words: ['majas', 'antonim', 'sinonim', 'imbuhan', 'paragraf', 'puisi', 'pantun'],
+  },
+  {
+    id: 'informatika',
+    exactPhrases: ['teknologi informasi', 'berpikir komputasional', 'sistem komputer'],
+    words: ['informatika', 'tik', 'algoritma', 'pemrograman', 'coding', 'komputer', 'jaringan'],
+  },
+  {
+    id: 'pai',
+    exactPhrases: ['pendidikan agama', 'budi pekerti', 'agama islam', 'rukun iman', 'rukun islam'],
+    words: ['pai', 'agama', 'akhlak', 'wudhu', 'shalat', 'sholat', 'zakat', 'tajwid', 'alquran'],
+  },
+  {
+    id: 'pjok',
+    exactPhrases: ['pendidikan jasmani', 'jasmani olahraga', 'gerak dasar', 'kebugaran jasmani'],
+    words: ['pjok', 'olahraga', 'jasmani', 'atletik', 'senam', 'lokomotor'],
+  },
+  {
+    id: 'seni',
+    exactPhrases: ['seni budaya', 'seni rupa', 'seni musik', 'seni tari', 'seni teater'],
+    words: ['sbdp', 'prakarya', 'melukis', 'patung', 'ritme', 'nada', 'tari'],
+  },
+  {
+    id: 'ips',
+    exactPhrases: ['ilmu pengetahuan sosial', 'pengetahuan sosial', 'kegiatan ekonomi', 'interaksi sosial'],
+    words: ['ips', 'sejarah', 'geografi', 'ekonomi', 'sosiologi', 'peta', 'asean', 'proklamasi'],
+  },
+  {
+    id: 'ipa',
+    exactPhrases: [
+      'ilmu pengetahuan alam', 'pengetahuan alam', 'siklus air', 'tata surya',
+      'sistem pernapasan', 'sistem pencernaan', 'rangkaian listrik', 'rantai makanan',
+    ],
+    words: ['ipa', 'ipas', 'sains', 'biologi', 'fisika', 'kimia', 'ekosistem', 'fotosintesis', 'gaya', 'energi'],
+  },
+  {
+    id: 'matematika',
+    exactPhrases: ['matematika', 'bilangan cacah', 'bangun datar', 'bangun ruang', 'luas dan keliling', 'pecahan senilai'],
+    words: ['mtk', 'aljabar', 'geometri', 'pecahan', 'desimal', 'persen', 'perkalian', 'pembagian', 'kelipatan'],
+  },
+];
+
+function countRegexMatches(text: string, regex: RegExp): number {
+  const matches = text.match(regex);
+  return matches ? matches.length : 0;
+}
+
+function matchSubjectByText(text: string): SubjectId | null {
   const lower = text.toLowerCase();
-  if (
-    lower.includes('bahasa jawa') ||
-    lower.includes('basa jawa') ||
-    lower.includes('geguritan') ||
-    lower.includes('aksara jawa') ||
-    lower.includes('prastawa') ||
-    lower.includes('sandhangan')
-  ) {
-    return 'bjawa';
+  let bestId: SubjectId | null = null;
+  let bestScore = 0;
+
+  for (const rule of SUBJECT_RULES) {
+    let score = 0;
+    for (const phrase of rule.exactPhrases) {
+      if (lower.includes(phrase)) {
+        const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        score += 5 * Math.min(4, countRegexMatches(lower, new RegExp(escaped, 'g')));
+      }
+    }
+    for (const word of rule.words) {
+      const hits = countRegexMatches(lower, new RegExp(`\\b${word}\\b`, 'gi'));
+      if (hits > 0) {
+        score += 2 * Math.min(5, hits);
+      }
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      bestId = rule.id;
+    }
   }
-  if (
-    lower.includes('pendidikan pancasila') ||
-    lower.includes('pancasila') ||
-    lower.includes('bpupki') ||
-    lower.includes('ppkn') ||
-    lower.includes('pkn')
-  ) {
-    return 'ppkn';
+
+  return bestScore > 0 ? bestId : null;
+}
+
+export function detectSubject(text: string): SubjectId {
+  // 1. Prioritaskan baris deklarasi eksplisit (Mata Pelajaran / Mapel / Subject)
+  const headerMatches = text.match(/(?:mata\s+pelajaran|mapel|subject)\s*[:=\-]?\s*([^\r\n|]+)/gi);
+  if (headerMatches) {
+    for (const line of headerMatches) {
+      const hit = matchSubjectByText(line);
+      if (hit) return hit;
+    }
   }
-  if (lower.includes('informatika') || lower.includes('tik') || lower.includes('komputer') || lower.includes('algoritma')) {
-    return 'informatika';
+
+  // 2. Cocokkan keseluruhan teks & nama file menggunakan skor kata kunci yang aman
+  return matchSubjectByText(text) ?? 'matematika';
+}
+
+export function extractKelasNumber(kelasLabel: string | undefined, fallbackKelas: number): number {
+  if (!kelasLabel) return fallbackKelas;
+  const numMatch = kelasLabel.match(/\b(1[0-2]|[1-9])\b/);
+  if (numMatch) return Number(numMatch[1]);
+
+  const romanMap: Record<string, number> = {
+    xii: 12,
+    xi: 11,
+    x: 10,
+    ix: 9,
+    viii: 8,
+    vii: 7,
+    vi: 6,
+    v: 5,
+    iv: 4,
+    iii: 3,
+    ii: 2,
+    i: 1,
+  };
+  const romanMatch = kelasLabel.toLowerCase().match(/\b(xii|xi|ix|viii|vii|vi|iv|iii|ii|x|v|i)\b/);
+  if (romanMatch && romanMap[romanMatch[1]]) {
+    return romanMap[romanMatch[1]];
   }
-  if (lower.includes('agama') || lower.includes('pai') || lower.includes('budi pekerti') || lower.includes('akhlak')) {
-    return 'pai';
-  }
-  if (lower.includes('pjok') || lower.includes('olahraga') || lower.includes('jasmani')) {
-    return 'pjok';
-  }
-  if (lower.includes('seni') || lower.includes('prakarya') || lower.includes('sbdp')) {
-    return 'seni';
-  }
-  if (lower.includes('ips') || lower.includes('pengetahuan sosial') || lower.includes('sejarah') || lower.includes('geografi') || lower.includes('ekonomi') || lower.includes('sosiologi')) {
-    return 'ips';
-  }
-  if (
-    lower.includes('ipa') ||
-    lower.includes('ipas') ||
-    lower.includes('sains') ||
-    lower.includes('biologi') ||
-    lower.includes('fisika') ||
-    lower.includes('kimia') ||
-    lower.includes('siklus air')
-  ) {
-    return 'ipa';
-  }
-  if (
-    lower.includes('bahasa inggris') ||
-    lower.includes('english') ||
-    lower.includes('tense') ||
-    lower.includes('passive voice')
-  ) {
-    return 'bing';
-  }
-  if (
-    lower.includes('bahasa indonesia') ||
-    lower.includes('ide pokok') ||
-    lower.includes('majas') ||
-    lower.includes('kalimat efektif')
-  ) {
-    return 'bindo';
-  }
-  return 'matematika';
+  return fallbackKelas;
 }
 
 export function detectQuestionType(raw: string): QuestionType {
