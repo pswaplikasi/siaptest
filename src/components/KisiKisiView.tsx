@@ -28,6 +28,7 @@ import {
 import { speakText, validateKisiKisiFiles } from '../utils/security';
 import { extractTextFromAnyFile } from '../utils/documentExtractor';
 import {
+  extractKelasNumber,
   parseKisiKisiText,
   SAMPLE_KISI_BJAWA,
   SAMPLE_KISI_MTK,
@@ -66,6 +67,8 @@ export const KisiKisiView: React.FC<Props> = ({
   const [researchNotice, setResearchNotice] = useState<string>('');
   const [showAiKeyBox, setShowAiKeyBox] = useState(false);
   const [tempKey, setTempKey] = useState(aiKey);
+  const [preferredSubject, setPreferredSubject] = useState<SubjectId | 'auto'>('auto');
+  const [preferredKelas, setPreferredKelas] = useState<number | 'auto'>('auto');
 
   const [activeRecordId, setActiveRecordId] = useState<string | null>(
     kisiKisiList[0]?.id ?? null
@@ -79,12 +82,16 @@ export const KisiKisiView: React.FC<Props> = ({
   const [draft, setDraft] = useState<{
     title: string;
     subjectId: SubjectId;
+    kelas: number;
     kelasLabel?: string;
     examDateIso: string;
     redactedPiiCount: number;
     items: KisiKisiItem[];
     fileNames: string[];
   } | null>(null);
+
+  const resolveJenjangByKelas = (kelasNum: number): 'SD' | 'SMP' | 'SMA' =>
+    kelasNum >= 10 ? 'SMA' : kelasNum >= 7 ? 'SMP' : 'SD';
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -118,11 +125,24 @@ export const KisiKisiView: React.FC<Props> = ({
       const joined = textParts.join('\n\n');
       setRawText(joined);
       const fileNames = valid.map((f) => f.name);
-      const parsed = parseKisiKisiText(joined, fileNames, activeChild.jenjang);
+      const effectiveKelasForParse =
+        preferredKelas !== 'auto' ? preferredKelas : activeChild.kelas;
+      const parsed = parseKisiKisiText(
+        joined,
+        fileNames,
+        resolveJenjangByKelas(effectiveKelasForParse)
+      );
+      const resolvedSubject =
+        preferredSubject !== 'auto' ? preferredSubject : parsed.subjectId;
+      const resolvedKelas =
+        preferredKelas !== 'auto'
+          ? preferredKelas
+          : extractKelasNumber(parsed.kelasLabel, activeChild.kelas);
       setDraft({
         title: parsed.title,
-        subjectId: parsed.subjectId,
-        kelasLabel: parsed.kelasLabel,
+        subjectId: resolvedSubject,
+        kelas: resolvedKelas,
+        kelasLabel: `Kelas ${resolvedKelas}`,
         examDateIso: parsed.examDateIso ?? '',
         redactedPiiCount: parsed.redactedPiiCount,
         items: parsed.items,
@@ -136,14 +156,33 @@ export const KisiKisiView: React.FC<Props> = ({
     const fileNames =
       overrideFileNames ??
       (selectedFiles.length > 0 ? selectedFiles.map((f) => f.name) : ['kisi-kisi-teks.txt']);
+    const effectiveKelasForParse =
+      preferredKelas !== 'auto' ? preferredKelas : activeChild.kelas;
     const sourceText =
       (overrideText ?? rawText).trim() ||
-      `Kisi-Kisi ${activeChild.jenjang} Kelas ${activeChild.kelas}`;
-    const parsed = parseKisiKisiText(sourceText, fileNames, activeChild.jenjang);
+      `Kisi-Kisi ${resolveJenjangByKelas(effectiveKelasForParse)} Kelas ${effectiveKelasForParse}`;
+    const parsed = parseKisiKisiText(
+      sourceText,
+      fileNames,
+      resolveJenjangByKelas(effectiveKelasForParse)
+    );
+    const resolvedSubject =
+      overrideText
+        ? parsed.subjectId
+        : preferredSubject !== 'auto'
+        ? preferredSubject
+        : parsed.subjectId;
+    const resolvedKelas =
+      overrideText
+        ? extractKelasNumber(parsed.kelasLabel, activeChild.kelas)
+        : preferredKelas !== 'auto'
+        ? preferredKelas
+        : extractKelasNumber(parsed.kelasLabel, activeChild.kelas);
     setDraft({
       title: parsed.title,
-      subjectId: parsed.subjectId,
-      kelasLabel: parsed.kelasLabel,
+      subjectId: resolvedSubject,
+      kelas: resolvedKelas,
+      kelasLabel: `Kelas ${resolvedKelas}`,
       examDateIso: parsed.examDateIso ?? '',
       redactedPiiCount: parsed.redactedPiiCount,
       items: parsed.items,
@@ -204,12 +243,13 @@ export const KisiKisiView: React.FC<Props> = ({
       'Sedang mencari materi dari berbagai sumber (Wikipedia, Wikibooks, DuckDuckGo) & menyusun soal untuk anak...'
     );
 
+    const effectiveJenjang = resolveJenjangByKelas(draft.kelas);
     const baseItems: KisiKisiItem[] = draft.items.map((it, idx) => {
       const normalizedItem: KisiKisiItem = { ...it, nomor: idx + 1 };
       const { material, question } = synthesizeItemContent(
         normalizedItem,
         draft.subjectId,
-        activeChild.jenjang
+        effectiveJenjang
       );
       return {
         ...normalizedItem,
@@ -222,8 +262,8 @@ export const KisiKisiView: React.FC<Props> = ({
       await enrichKisiKisiFromAllSources({
         items: baseItems,
         subjectId: draft.subjectId,
-        kelas: activeChild.kelas,
-        jenjang: activeChild.jenjang,
+        kelas: draft.kelas,
+        jenjang: effectiveJenjang,
         aiKey,
       });
 
@@ -235,7 +275,7 @@ export const KisiKisiView: React.FC<Props> = ({
       childId: activeChild.id,
       title: draft.title.trim() || 'Kisi-Kisi Ujian',
       subjectId: draft.subjectId,
-      kelasLabel: draft.kelasLabel || `Kelas ${activeChild.kelas}`,
+      kelasLabel: `Kelas ${draft.kelas}`,
       examDateIso: draft.examDateIso || undefined,
       fileNames: draft.fileNames,
       redactedPiiCount: draft.redactedPiiCount,
@@ -423,6 +463,51 @@ export const KisiKisiView: React.FC<Props> = ({
 
         {!draft ? (
           <div style={{ marginTop: 14 }}>
+            <div className="grid-2" style={{ marginBottom: 12, gap: 10 }}>
+              <div>
+                <label style={{ fontWeight: 700, fontSize: '0.85rem', display: 'block', marginBottom: 4 }}>
+                  Pilih Mata Pelajaran
+                </label>
+                <select
+                  className="select"
+                  value={preferredSubject}
+                  onChange={(e) =>
+                    setPreferredSubject(e.target.value as SubjectId | 'auto')
+                  }
+                >
+                  <option value="auto">Otomatis (Deteksi dari File)</option>
+                  {SUBJECTS.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label style={{ fontWeight: 700, fontSize: '0.85rem', display: 'block', marginBottom: 4 }}>
+                  Pilih Kelas
+                </label>
+                <select
+                  className="select"
+                  value={preferredKelas}
+                  onChange={(e) =>
+                    setPreferredKelas(
+                      e.target.value === 'auto' ? 'auto' : Number(e.target.value)
+                    )
+                  }
+                >
+                  <option value="auto">
+                    Otomatis / Profil ({activeChild.jenjang} Kelas {activeChild.kelas})
+                  </option>
+                  {Array.from({ length: 12 }, (_, i) => i + 1).map((k) => (
+                    <option key={k} value={k}>
+                      {resolveJenjangByKelas(k)} Kelas {k}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
             <div style={{ marginBottom: 12 }}>
               <label style={{ fontWeight: 700, display: 'block', marginBottom: 6 }}>
                 Upload File Kisi-Kisi (PDF, DOCX, Foto JPG/PNG, atau TXT)
@@ -528,23 +613,44 @@ export const KisiKisiView: React.FC<Props> = ({
                   onChange={(e) => setDraft({ ...draft, title: e.target.value })}
                 />
               </div>
-              <div>
-                <label style={{ fontWeight: 700, fontSize: '0.85rem' }}>
-                  Mata Pelajaran
-                </label>
-                <select
-                  className="select"
-                  value={draft.subjectId}
-                  onChange={(e) =>
-                    setDraft({ ...draft, subjectId: e.target.value as SubjectId })
-                  }
-                >
-                  {SUBJECTS.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
+              <div className="grid-2" style={{ gap: 8 }}>
+                <div>
+                  <label style={{ fontWeight: 700, fontSize: '0.85rem' }}>
+                    Mata Pelajaran
+                  </label>
+                  <select
+                    className="select"
+                    value={draft.subjectId}
+                    onChange={(e) =>
+                      setDraft({ ...draft, subjectId: e.target.value as SubjectId })
+                    }
+                  >
+                    {SUBJECTS.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label style={{ fontWeight: 700, fontSize: '0.85rem' }}>
+                    Kelas
+                  </label>
+                  <select
+                    className="select"
+                    value={draft.kelas}
+                    onChange={(e) => {
+                      const k = Number(e.target.value);
+                      setDraft({ ...draft, kelas: k, kelasLabel: `Kelas ${k}` });
+                    }}
+                  >
+                    {Array.from({ length: 12 }, (_, i) => i + 1).map((k) => (
+                      <option key={k} value={k}>
+                        {resolveJenjangByKelas(k)} Kelas {k}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
             </div>
 
