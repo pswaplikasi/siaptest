@@ -148,17 +148,23 @@ async function searchDuckDuckGo(query) {
 
 export async function researchTopicMultiSource(topicText, subjectName) {
   const query = cleanSearchQuery(topicText, subjectName, false);
-  const [wikiId, wikibooks, ddg] = await Promise.all([
-    searchWikipedia('id', query),
-    searchWikibooksId(query),
-    searchDuckDuckGo(query),
+  const subjQ = cleanSearchQuery(topicText, subjectName, true);
+  const isEnglishSubject = subjectName.toLowerCase().includes('inggris');
+
+  const [wikiId, wikibooks, ddg, wikiEnPrimary] = await Promise.all([
+    searchWikipedia('id', subjQ),
+    searchWikibooksId(subjQ),
+    searchDuckDuckGo(isEnglishSubject ? `${query} english grammar` : subjQ),
+    isEnglishSubject ? searchWikipedia('en', query) : Promise.resolve([]),
   ]);
 
-  let combined = [...wikiId, ...wikibooks, ...ddg];
+  let combined = isEnglishSubject
+    ? [...wikiEnPrimary, ...wikiId, ...wikibooks, ...ddg]
+    : [...wikiId, ...wikibooks, ...ddg];
+
   if (combined.length === 0) {
-    const subjQ = cleanSearchQuery(topicText, subjectName, true);
     const [wikiId2, wikiEn] = await Promise.all([
-      searchWikipedia('id', subjQ),
+      searchWikipedia('id', query),
       searchWikipedia('en', query),
     ]);
     combined = [...wikiId2, ...wikiEn];
@@ -174,6 +180,10 @@ export async function callGeminiTeacher({ items, sourcesById, subjectName, kelas
   });
 
   const prompt = `Kamu adalah seorang Guru ${subjectName} terbaik untuk anak ${jenjang} Kelas ${kelas} di Indonesia yang sangat sabar, kreatif, dan pintar menjelaskan materi sulit menjadi super mudah dipahami anak.
+
+ATURAN WAJIB:
+- Semua materi, contoh soal, dan latihan WAJIB 100% sesuai dengan mata pelajaran "${subjectName}" untuk tingkat "${jenjang} Kelas ${kelas}".
+- Jika mata pelajaran adalah Bahasa Inggris, gunakan kalimat/teks/soal Bahasa Inggris yang sesuai tingkat ${jenjang} Kelas ${kelas} (dengan penjelasan Bahasa Indonesia yang ramah anak).
 
 Berdasarkan daftar Kisi-Kisi dan referensi sumber di bawah ini, buatkan untuk SETIAP nomor:
 1. "material":
